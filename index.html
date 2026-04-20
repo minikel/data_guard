@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Data Governance & Quality Framework - Portfolio</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        * { font-family: 'Inter', sans-serif; }
+        .quality-gauge { 
+            position: relative; width: 160px; height: 160px; border-radius: 50%;
+            background: conic-gradient(from 0deg, #ef4444 0deg, #f59e0b 90deg, #10b981 180deg, #3b82f6 270deg, #ef4444 360deg);
+            display: flex; align-items: center; justify-content: center;
+        }
+        .quality-gauge::before {
+            content: ''; position: absolute; width: 130px; height: 130px;
+            background: white; border-radius: 50%;
+        }
+        .quality-score {
+            position: relative; z-index: 10; text-align: center;
+        }
+        .compliance-badge {
+            animation: pulse-green 2s infinite;
+        }
+        @keyframes pulse-green {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4); }
+            50% { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
+        }
+        .lineage-node {
+            transition: all 0.3s; cursor: pointer;
+        }
+        .lineage-node:hover {
+            transform: scale(1.05); filter: drop-shadow(0 4px 6px rgba(0,0,0,0.1));
+        }
+        .data-quality-bar {
+            transition: width 1s ease-out;
+        }
+        .rgpd-risk { border-left: 4px solid #ef4444; }
+        .rgpd-warning { border-left: 4px solid #f59e0b; }
+        .rgpd-compliant { border-left: 4px solid #10b981; }
+        .page { display: none; }
+        .page.active { display: block; animation: fadeIn 0.5s; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .nav-item {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            border-left: 3px solid transparent;
+        }
+        .nav-item:hover { background: rgba(16, 185, 129, 0.1); }
+        .nav-item.active {
+            background: linear-gradient(90deg, rgba(16,185,129,0.15) 0%, transparent 100%);
+            border-left: 3px solid #10b981;
+            color: #10b981;
+        }
+        .sensitivity-public { background: #dcfce7; color: #166534; }
+        .sensitivity-internal { background: #dbeafe; color: #1e40af; }
+        .sensitivity-confidential { background: #fef3c7; color: #92400e; }
+        .sensitivity-restricted { background: #fee2e2; color: #991b1b; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+
+    <!-- Sidebar -->
+    <aside class="fixed left-0 top-0 h-full w-72 bg-slate-900 text-white z-50 overflow-y-auto">
+        <div class="p-6 border-b border-slate-700">
+            <div class="flex items-center gap-3">
+                <div class="w-12 h-12 bg-gradient-to-br from-emerald-500 to-teal-600 rounded-xl flex items-center justify-center shadow-lg">
+                    <i class="fas fa-shield-alt text-2xl text-white"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-xl tracking-tight">DataGuard</h1>
+                    <p class="text-xs text-slate-400">Governance & Quality</p>
+                </div>
+            </div>
+        </div>
+        
+        <nav class="p-4 space-y-2">
+            <button onclick="showPage('overview')" id="nav-overview" class="nav-item active w-full flex items-center gap-4 px-4 py-3 rounded-lg text-left">
+                <i class="fas fa-chart-pie w-5 text-center"></i>
+                <span>Governance Overview</span>
+            </button>
+            <button onclick="showPage('quality')" id="nav-quality" class="nav-item w-full flex items-center gap-4 px-4 py-3 rounded-lg text-left text-slate-400">
+                <i class="fas fa-check-circle w-5 text-center"></i>
+                <span>Data Quality</span>
+            </button>
+            <button onclick="showPage('rgpd')" id="nav-rgpd" class="nav-item w-full flex items-center gap-4 px-4 py-3 rounded-lg text-left text-slate-400">
+                <i class="fas fa-user-shield w-5 text-center"></i>
+                <span>RGPD Compliance</span>
+            </button>
+            <button onclick="showPage('lineage')" id="nav-lineage" class="nav-item w-full flex items-center gap-4 px-4 py-3 rounded-lg text-left text-slate-400">
+                <i class="fas fa-project-diagram w-5 text-center"></i>
+                <span>Data Lineage</span>
+            </button>
+            <button onclick="showPage('stewardship')" id="nav-stewardship" class="nav-item w-full flex items-center gap-4 px-4 py-3 rounded-lg text-left text-slate-400">
+                <i class="fas fa-users-cog w-5 text-center"></i>
+                <span>Stewardship</span>
+            </button>
+        </nav>
+
+        <!-- Compliance Status -->
+        <div class="absolute bottom-0 left-0 right-0 p-4 bg-emerald-900/20 border-t border-emerald-800/50">
+            <div class="flex items-center gap-2 text-emerald-400 text-xs font-medium mb-2">
+                <span class="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></span>
+                SYSTEM STATUS
+            </div>
+            <div class="space-y-2 text-xs">
+                <div class="flex justify-between">
+                    <span class="text-slate-300">Last Scan</span>
+                    <span class="text-emerald-400">2 hours ago</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-300">Active Rules</span>
+                    <span class="text-emerald-400">127</span>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="ml-72 min-h-screen">
+        <!-- Header -->
+        <header class="bg-white border-b border-slate-200 sticky top-0 z-40">
+            <div class="px-8 py-4 flex items-center justify-between">
+                <div>
+                    <h2 id="page-title" class="text-2xl font-bold text-slate-900">Data Governance Overview</h2>
+                    <p class="text-sm text-slate-500 mt-1">Enterprise data quality & compliance monitoring</p>
+                </div>
+                <div class="flex items-center gap-4">
+                    <div class="px-4 py-2 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center gap-2 compliance-badge">
+                        <i class="fas fa-check-circle text-emerald-500"></i>
+                        <span class="text-sm font-medium text-emerald-700">96.4% Compliant</span>
+                    </div>
+                    <button class="p-2 hover:bg-slate-100 rounded-lg">
+                        <i class="fas fa-bell text-slate-600"></i>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- PAGE 1: GOVERNANCE OVERVIEW -->
+        <div id="page-overview" class="page active p-8 space-y-6">
+            <!-- Critical Metrics -->
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+                <!-- Data Quality Score -->
+                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm text-center">
+                    <div class="quality-gauge mx-auto mb-4">
+                        <div class="quality-score">
+                            <p class="text-4xl font-bold text-slate-900">87.3</p>
+                            <p class="text-xs text-slate-500">/ 100</p>
+                        </div>
+                    </div>
+                    <h3 class="text-sm font-medium text-slate-500">Overall Data Quality</h3>
+                    <p class="text-xs text-emerald-600 mt-1">↑ 2.1% vs last month</p>
+                </div>
+
+                <!-- RGPD Compliance -->
+                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <p class="text-sm text-slate-500">RGPD Compliance</p>
+                            <p class="text-3xl font-bold text-slate-900 mt-1">96.4%</p>
+                        </div>
+                        <div class="p-2 bg-emerald-50 rounded-lg">
+                            <i class="fas fa-user-shield text-emerald-600"></i>
+                        </div>
+                    </div>
+                    <div class="mt-4">
+                        <div class="flex justify-between text-xs text-slate-500 mb-1">
+                            <span>Compliant</span>
+                            <span>241/250</span>
+                        </div>
+                        <div class="w-full bg-slate-200 rounded-full h-2">
+                            <div class="bg-emerald-500 h-2 rounded-full" style="width: 96%"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Orphaned Assets -->
+                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <p class="text-sm text-slate-500">Orphaned Assets</p>
+                            <p class="text-3xl font-bold text-amber-600 mt-1">12</p>
+                        </div>
+                        <div class="p-2 bg-amber-50 rounded-lg">
+                            <i class="fas fa-unlink text-amber-600"></i>
+                        </div>
+                    </div>
+                    <p class="text-xs text-amber-600 mt-2">↑ 3 new this week</p>
+                </div>
+
+                <!-- Critical Issues -->
+                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <p class="text-sm text-slate-500">Critical Issues</p>
+                            <p class="text-3xl font-bold text-rose-600 mt-1">4</p>
+                        </div>
+                        <div class="p-2 bg-rose-50 rounded-lg">
+                            <i class="fas fa-exclamation-triangle text-rose-600"></i>
+                        </div>
+                    </div>
+                    <div class="mt-4 space-y-1">
+                        <div class="flex justify-between text-xs">
+                            <span class="text-slate-500">PII Unmasked</span>
+                            <span class="text-red-600 font-medium">2</span>
+                        </div>
+                        <div class="flex justify-between text-xs">
+                            <span class="text-slate-500">No Owner</span>
+                            <span class="text-orange-600 font-medium">2</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Quality by Domain -->
+            <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                <div class="flex justify-between items-center mb-6">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-900">Data Quality by Domain</h3>
+                        <p class="text-sm text-slate-500">Score across business areas</p>
+                    </div>
+                    <button class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700">Export Report</button>
+                </div>
+                <div class="h-64">
+                    <canvas id="domainQualityChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Active Alerts -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                    <h3 class="text-lg font-bold text-slate-900 mb-4">Data Governance Alerts</h3>
+                    <div class="space-y-3">
+                        <div class="rgpd-risk bg-slate-50 p-4 rounded-lg flex items-center justify-between">
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 bg-rose-100 rounded-full flex items-center justify-center">
+                                    <i class="fas fa-id-card text-rose-600"></i>
+                                </div>
+                                <div>
+                                    <p class="font-medium text-slate-900">Unmasked PII in Analytics DB</p>
+                                    <p class="text-sm text-slate-500">Customer_Sales table | 2,340 records</p>
+                                </div>
+                            </div>
+                            <span class="px-3 py-1 bg-rose-100 text-rose-700 rounded-full text-xs font-bold">CRITICAL</span>
+                        </div>
+                        
+                        <div class="rgpd-warning bg-slate-50 p-4 rounded-lg flex items-center justify-between">
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 bg-orange-100 rounded-full flex items-center justify-center">
+                                    <i class="fas fa-clock text-orange-600"></i>
+                                </div>
+                                <div>
+                                    <p class="font-medium text-slate-900">Consent Expiring Soon</p>
+                                    <p class="text-sm text-slate-500">Marketing Campaign data | 45 subjects</p>
+                                </div>
+                            </div>
+                            <span class="px-3 py-1 bg-orange-100 text-orange-700 rounded-full text-xs font-bold">WARNING</span>
+                        </div>
+
+                        <div class="rgpd-compliant bg-slate-50 p-4 rounded-lg flex items-center justify-between">
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 bg-emerald-100 rounded-full flex items-center justify-center">
+                                    <i class="fas fa-user-slash text-emerald-600"></i>
+                                </div>
+                                <div>
+                                    <p class="font-medium text-slate-900">Right to be Forgotten Request</p>
+                                    <p class="text-sm text-slate-500">Completed | Customer ID #45821</p>
+                                </div>
+                            </div>
+                            <span class="px-3 py-1 bg-emerald-100 text-emerald-700 rounded-full text-xs font-bold">DONE</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                    <h3 class="text-lg font-bold text-slate-900 mb-4">Data Assets Summary</h3>
+                    <div class="space-y-4">
+                        <div class="flex justify-between items-center p-3 bg-slate-50 rounded-lg">
+                            <div class="flex items-center gap-3">
+                                <span class="px-2 py-1 sensitivity-restricted rounded text-xs font-bold">RESTRICTED</span>
+                                <span class="text-sm font-medium">Customer Database</span>
+                            </div>
+                            <span class="text-sm text-slate-500">12 tables</span>
+                        </div>
+                        <div class="flex justify-between items-center p-3 bg-slate-50 rounded-lg">
+                            <div class="flex items-center gap-3">
+                                <span class="px-2 py-1 sensitivity-confidential rounded text-xs font-bold">CONFIDENTIAL</span>
+                                <span class="text-sm font-medium">Financial Reports</span>
+                            </div>
+                            <span class="text-sm text-slate-500">8 reports</span>
+                        </div>
+                        <div class="flex justify-between items-center p-3 bg-slate-50 rounded-lg">
+                            <div class="flex items-center gap-3">
+                                <span class="px-2 py-1 sensitivity-internal rounded text-xs font-bold">INTERNAL</span>
+                                <span class="text-sm font-medium">HR Systems</span>
+                            </div>
+                            <span class="text-sm text-slate-500">5 systems</span>
+                        </div>
+                        <div class="flex justify-between items-center p-3 bg-slate-50 rounded-lg">
+                            <div class="flex items-center gap-3">
+                                <span class="px-2 py-1 sensitivity-public rounded text-xs font-bold">PUBLIC</span>
+                                <span class="text-sm font-medium">Marketing Content</span>
+                            </div>
+                            <span class="text-sm text-slate-500">24 assets</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- PAGE 2: DATA QUALITY -->
+        <div id="page-quality" class="page p-8 space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="lg:col-span-2 bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                    <h3 class="text-lg font-bold text-slate-900 mb-4">Quality Rules Performance</h3>
+                    <div class="h-80">
+                        <canvas id="qualityRulesChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                    <h3 class="text-lg font-bold text-slate-900 mb-4">Top Issues</h3>
+                    <div class="space-y-4">
+                        <div>
+                            <div class="flex justify-between mb-1">
+                                <span class="text-sm font-medium">Null Values</span>
+                                <span class="text-sm text-rose-600">12.4%</span>
+                            </div>
+                            <div class="w-full bg-slate-200 rounded-full h-2">
+                                <div class="bg-rose-500 h-2 rounded-full" style="width: 12.4%"></div>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between mb-1">
+                                <span class="text-sm font-medium">Format Errors</span>
+                                <span class="text-sm text-amber-600">8.2%</span>
+                            </div>
+                            <div class="w-full bg-slate-200 rounded-full h-2">
+                                <div class="bg-amber-500 h-2 rounded-full" style="width: 8.2%"></div>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between mb-1">
+                                <span class="text-sm font-medium">Duplicates</span>
+                                <span class="text-sm text-blue-600">3.1%</span>
+                            </div>
+                            <div class="w-full bg-slate-200 rounded-full h-2">
+                                <div class="bg-blue-500 h-2 rounded-full" style="width: 3.1%"></div>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="flex justify-between mb-1">
+                                <span class="text-sm font-medium">Out of Range</span>
+                                <span class="text-sm text-emerald-600">1.8%</span>
+                            </div>
+                            <div class="w-full bg-slate-200 rounded-full h-2">
+                                <div class="bg-emerald-500 h-2 rounded-full" style="width: 1.8%"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                <div class="flex justify-between items-center mb-6">
+                    <h3 class="text-lg font-bold text-slate-900">Quality Check Results by Table</h3>
+                    <input type="text" placeholder="Search tables..." class="px-4 py-2 border border-slate-300 rounded-lg text-sm">
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead class="bg-slate-50 text-slate-600 font-medium">
+                            <tr>
+                                <th class="px-4 py-3 text-left">Table Name</th>
+                                <th class="px-4 py-3 text-center">Records</th>
+                                <th class="px-4 py-3 text-center">Quality Score</th>
+                                <th class="px-4 py-3 text-center">Issues</th>
+                                <th class="px-4 py-3 text-center">Last Scan</th>
+                                <th class="px-4 py-3 text-center">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            <tr class="hover:bg-slate-50">
+                                <td class="px-4 py-3 font-medium">Customer_Master</td>
+                                <td class="px-4 py-3 text-center">45,230</td>
+                                <td class="px-4 py-3 text-center">
+                                    <span class="px-2 py-1 bg-emerald-100 text-emerald-700 rounded-full text-xs">94.2%</span>
+                                </td>
+                                <td class="px-4 py-3 text-center text-rose-600">12</td>
+                                <td class="px-4 py-3 text-center text-slate-500">2h ago</td>
+                                <td class="px-4 py-3 text-center">
+                                    <span class="px-2 py-1 bg-emerald-100 text-emerald-700 rounded-full text-xs">Pass</span>
+                                </td>
+                            </tr>
+                            <tr class="hover:bg-slate-50">
+                                <td class="px-4 py-3 font-medium">Sales_Transactions</td>
+                                <td class="px-4 py-3 text-center">1,245,890</td>
+                                <td class="px-4 py-3 text-center">
+                                    <span class="px-2 py-1 bg-amber-100 text-amber-700 rounded-full text-xs">87.5%</span>
+                                </td>
+                                <td class="px-4 py-3 text-center text-rose-600">156</td>
+                                <td class="px-4 py-3 text-center text-slate-500">4h ago</td>
+                                <td class="px-4 py-3 text-center">
+                                    <span class="px-2 py-1 bg-amber-100 text-amber-700 rounded-full text-xs">Warning</span>
+                                </td>
+                            </tr>
+                            <tr class="hover:bg-slate-50">
+                                <td class="px-4 py-3 font-medium">Product_Catalog</td>
+                                <td class="px-4 py-3 text-center">12,450</td>
+                                <td class="px-4 py-3 text-center">
+                                    <span class="px-2 py-1 bg-emerald-100 text-emerald-700 rounded-full text-xs">98.1%</span>
+                                </td>
+                                <td class="px-4 py-3 text-center text-emerald-600">2</td>
+                                <td class="px-4 py-3 text-center text-slate-500">1h ago</td>
+                                <td class="px-4 py-3 text-center">
+                                    <span class="px-2 py-1 bg-emerald-100 text-emerald-700 rounded-full text-xs">Pass</span>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- PAGE 3: RGPD COMPLIANCE -->
+        <div id="page-rgpd" class="page p-8 space-y-6">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm text-center">
+                    <div class="w-16 h-16 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-3">
+                        <i class="fas fa-user-check text-emerald-600 text-2xl"></i>
+                    </div>
+                    <h4 class="text-slate-500 text-sm font-medium">Valid Consents</h4>
+                    <p class="text-3xl font-bold text-slate-900 mt-1">241</p>
+                    <p class="text-xs text-emerald-600 mt-1">96.4% of total</p>
+                </div>
+                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm text-center">
+                    <div class="w-16 h-16 bg-amber-100 rounded-full flex items-center justify-center mx-auto mb-3">
+                        <i class="fas fa-clock text-amber-600 text-2xl"></i>
+                    </div>
+                    <h4 class="text-slate-500 text-sm font-medium">Expiring Soon</h4>
+                    <p class="text-3xl font-bold text-slate-900 mt-1">45</p>
+                    <p class="text-xs text-amber-600 mt-1">Within 30 days</p>
+                </div>
+                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm text-center">
+                    <div class="w-16 h-16 bg-rose-100 rounded-full flex items-center justify-center mx-auto mb-3">
+                        <i class="fas fa-user-times text-rose-600 text-2xl"></i>
+                    </div>
+                    <h4 class="text-slate-500 text-sm font-medium">Right to Erasure</h4>
+                    <p class="text-3xl font-bold text-slate-900 mt-1">12</p>
+                    <p class="text-xs text-slate-500 mt-1">Pending requests</p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                    <h3 class="text-lg font-bold text-slate-900 mb-4">Consent Management</h3>
+                    <div class="h-64">
+                        <canvas id="consentChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                    <h3 class="text-lg font-bold text-slate-900 mb-4">Data Retention Policy</h3>
+                    <div class="space-y-4">
+                        <div class="p-4 bg-emerald-50 rounded-lg border border-emerald-200">
+                            <div class="flex justify-between items-center">
+                                <div>
+                                    <p class="font-medium text-emerald-900">Customer Data</p>
+                                    <p class="text-sm text-emerald-600">Retention: 7 years</p>
+                                </div>
+                                <span class="px-3 py-1 bg-emerald-100 text-emerald-700 rounded-full text-xs">Compliant</span>
+                            </div>
+                        </div>
+                        <div class="p-4 bg-amber-50 rounded-lg border border-amber-200">
+                            <div class="flex justify-between items-center">
+                                <div>
+                                    <p class="font-medium text-amber-900">Marketing Logs</p>
+                                    <p class="text-sm text-amber-600">Retention: 3 years (2 years exceeded)</p>
+                                </div>
+                                <span class="px-3 py-1 bg-amber-100 text-amber-700 rounded-full text-xs">Review</span>
+                            </div>
+                        </div>
+                        <div class="p-4 bg-rose-50 rounded-lg border border-rose-200">
+                            <div class="flex justify-between items-center">
+                                <div>
+                                    <p class="font-medium text-rose-900">Employee Records</p>
+                                    <p class="text-sm text-rose-600">10 years retention (exceeds legal limit)</p>
+                                </div>
+                                <span class="px-3 py-1 bg-rose-100 text-rose-700 rounded-full text-xs">Action</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- PAGE 4: DATA LINEAGE -->
+        <div id="page-lineage" class="page p-8 space-y-6">
+            <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                <div class="flex justify-between items-center mb-6">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-900">Data Flow Visualization</h3>
+                        <p class="text-sm text-slate-500">Source to target lineage with transformation logic</p>
+                    </div>
+                    <div class="flex gap-2">
+                        <input type="text" placeholder="Search data asset..." class="px-4 py-2 border border-slate-300 rounded-lg text-sm">
+                        <button class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm">Trace Impact</button>
+                    </div>
+                </div>
+                <div class="h-96 bg-slate-50 rounded-xl p-6 relative overflow-hidden">
+                    <svg viewBox="0 0 800 300" class="w-full h-full">
+                        <rect x="50" y="50" width="120" height="60" rx="8" fill="#dbeafe" stroke="#3b82f6" stroke-width="2" class="lineage-node"/>
+                        <text x="110" y="85" text-anchor="middle" class="text-xs font-medium fill-blue-900">CRM System</text>
+                        
+                        <rect x="50" y="150" width="120" height="60" rx="8" fill="#dbeafe" stroke="#3b82f6" stroke-width="2" class="lineage-node"/>
+                        <text x="110" y="185" text-anchor="middle" class="text-xs font-medium fill-blue-900">ERP Database</text>
+                        
+                        <rect x="50" y="250" width="120" height="60" rx="8" fill="#dbeafe" stroke="#3b82f6" stroke-width="2" class="lineage-node"/>
+                        <text x="110" y="285" text-anchor="middle" class="text-xs font-medium fill-blue-900">Web Analytics</text>
+                        
+                        <rect x="350" y="100" width="140" height="100" rx="8" fill="#dcfce7" stroke="#10b981" stroke-width="2" class="lineage-node"/>
+                        <text x="420" y="155" text-anchor="middle" class="text-sm font-bold fill-emerald-900">Data Warehouse</text>
+                        
+                        <rect x="650" y="50" width="120" height="60" rx="8" fill="#fef3c7" stroke="#f59e0b" stroke-width="2" class="lineage-node"/>
+                        <text x="710" y="85" text-anchor="middle" class="text-xs font-medium fill-amber-900">BI Reports</text>
+                        
+                        <rect x="650" y="150" width="120" height="60" rx="8" fill="#fef3c7" stroke="#f59e0b" stroke-width="2" class="lineage-node"/>
+                        <text x="710" y="185" text-anchor="middle" class="text-xs font-medium fill-amber-900">ML Models</text>
+                        
+                        <rect x="650" y="250" width="120" height="60" rx="8" fill="#fef3c7" stroke="#f59e0b" stroke-width="2" class="lineage-node"/>
+                        <text x="710" y="285" text-anchor="middle" class="text-xs font-medium fill-amber-900">Data Lake</text>
+                        
+                        <path d="M 170 80 L 350 150" stroke="#94a3b8" stroke-width="2" fill="none" stroke-dasharray="5,5"/>
+                        <path d="M 170 180 L 350 150" stroke="#94a3b8" stroke-width="2" fill="none" stroke-dasharray="5,5"/>
+                        <path d="M 170 280 L 350 150" stroke="#94a3b8" stroke-width="2" fill="none" stroke-dasharray="5,5"/>
+                        <path d="M 490 150 L 650 80" stroke="#94a3b8" stroke-width="2" fill="none" stroke-dasharray="5,5"/>
+                        <path d="M 490 150 L 650 180" stroke="#94a3b8" stroke-width="2" fill="none" stroke-dasharray="5,5"/>
+                        <path d="M 490 150 L 650 280" stroke="#94a3b8" stroke-width="2" fill="none" stroke-dasharray="5,5"/>
+                    </svg>
+                    
+                    <div class="absolute bottom-4 left-4 bg-white/90 p-3 rounded-lg shadow-lg text-xs">
+                        <p class="font-medium text-slate-900 mb-2">Legend</p>
+                        <div class="flex gap-4">
+                            <span class="flex items-center gap-1"><span class="w-3 h-3 bg-blue-200 rounded"></span> Source</span>
+                            <span class="flex items-center gap-1"><span class="w-3 h-3 bg-emerald-200 rounded"></span> Transform</span>
+                            <span class="flex items-center gap-1"><span class="w-3 h-3 bg-amber-200 rounded"></span> Target</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                    <h3 class="text-lg font-bold text-slate-900 mb-4">Impact Analysis</h3>
+                    <div class="p-4 bg-slate-50 rounded-lg">
+                        <p class="text-sm font-medium text-slate-900 mb-2">If <span class="text-blue-600">CRM_System.Customer_Master</span> changes:</p>
+                        <div class="space-y-2 ml-4">
+                            <div class="flex items-center gap-2 text-sm text-slate-600">
+                                <i class="fas fa-arrow-right text-slate-400"></i>
+                                <span>Data Warehouse.Customer_Dim (3 downstream)</span>
+                            </div>
+                            <div class="flex items-center gap-2 text-sm text-slate-600">
+                                <i class="fas fa-arrow-right text-slate-400"></i>
+                                <span>BI Reports.Customer_Analytics (2 downstream)</span>
+                            </div>
+                            <div class="flex items-center gap-2 text-sm text-slate-600">
+                                <i class="fas fa-arrow-right text-slate-400"></i>
+                                <span>ML Models.Churn_Prediction (1 downstream)</span>
+                            </div>
+                        </div>
+                        <div class="mt-4 p-3 bg-amber-50 rounded border border-amber-200">
+                            <p class="text-sm text-amber-800">
+                                <i class="fas fa-exclamation-triangle mr-2"></i>
+                                <strong>6 assets affected</strong> - Review required before changes
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                    <h3 class="text-lg font-bold text-slate-900 mb-4">Data Catalog Search</h3>
+                    <input type="text" placeholder="Search by name, owner, or tag..." class="w-full px-4 py-2 border border-slate-300 rounded-lg text-sm mb-4">
+                    <div class="space-y-2 max-h-64 overflow-y-auto">
+                        <div class="p-3 bg-slate-50 rounded-lg flex justify-between items-center hover:bg-slate-100 cursor-pointer">
+                            <div>
+                                <p class="font-medium text-sm">Customer_Master_Dim</p>
+                                <p class="text-xs text-slate-500">Owner: J. Smith | Domain: Sales</p>
+                            </div>
+                            <span class="px-2 py-1 sensitivity-restricted rounded text-xs">RESTRICTED</span>
+                        </div>
+                        <div class="p-3 bg-slate-50 rounded-lg flex justify-between items-center hover:bg-slate-100 cursor-pointer">
+                            <div>
+                                <p class="font-medium text-sm">Sales_Fact_Table</p>
+                                <p class="text-xs text-slate-500">Owner: M. Johnson | Domain: Finance</p>
+                            </div>
+                            <span class="px-2 py-1 sensitivity-confidential rounded text-xs">CONFIDENTIAL</span>
+                        </div>
+                        <div class="p-3 bg-slate-50 rounded-lg flex justify-between items-center hover:bg-slate-100 cursor-pointer">
+                            <div>
+                                <p class="font-medium text-sm">Product_Catalog</p>
+                                <p class="text-xs text-slate-500">Owner: A. Davis | Domain: Operations</p>
+                            </div>
+                            <span class="px-2 py-1 sensitivity-internal rounded text-xs">INTERNAL</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- PAGE 5: STEWARDSHIP -->
+        <div id="page-stewardship" class="page p-8 space-y-6">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm text-center">
+                    <div class="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-3">
+                        <i class="fas fa-users text-blue-600 text-2xl"></i>
+                    </div>
+                    <h4 class="text-slate-500 text-sm font-medium">Data Stewards</h4>
+                    <p class="text-3xl font-bold text-slate-900 mt-1">8</p>
+                    <p class="text-xs text-slate-500 mt-1">Active owners</p>
+                </div>
+                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm text-center">
+                    <div class="w-16 h-16 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-3">
+                        <i class="fas fa-database text-emerald-600 text-2xl"></i>
+                    </div>
+                    <h4 class="text-slate-500 text-sm font-medium">Assets per Steward</h4>
+                    <p class="text-3xl font-bold text-slate-900 mt-1">62</p>
+                    <p class="text-xs text-slate-500 mt-1">Average load</p>
+                </div>
+                <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm text-center">
+                    <div class="w-16 h-16 bg-amber-100 rounded-full flex items-center justify-center mx-auto mb-3">
+                        <i class="fas fa-tasks text-amber-600 text-2xl"></i>
+                    </div>
+                    <h4 class="text-slate-500 text-sm font-medium">Open Remediations</h4>
+                    <p class="text-3xl font-bold text-slate-900 mt-1">23</p>
+                    <p class="text-xs text-amber-600 mt-1">7 overdue</p>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm">
+                <div class="flex justify-between items-center mb-6">
+                    <h3 class="text-lg font-bold text-slate-900">Remediation Action Tracker</h3>
+                    <button class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700">+ New Task</button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead class="bg-slate-50 text-slate-600 font-medium">
+                            <tr>
+                                <th class="px-4 py-3 text-left">Task</th>
+                                <th class="px-4 py-3 text-left">Data Asset</th>
+                                <th class="px-4 py-3 text-center">Owner</th>
+                                <th class="px-4 py-3 text-center">Priority</th>
+                                <th class="px-4 py-3 text-center">Due Date</th>
+                                <th class="px-4 py-3 text-center">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            <tr class="hover:bg-slate-50">
+                                <td class="px-4 py-3 font-medium">Mask PII fields</td>
+                                <td class="px-4 py-3">Customer_Analytics</td>
+                                <td class="px-4 py-3 text-center">J. Smith</td>
+                                <td class="px-4 py-3 text-center"><span class="px-2 py-1 bg-rose-100 text-rose-700 rounded text-xs">High</span></td>
+                                <td class="px-4 py-3 text-center text-rose-600">Overdue</td>
+                                <td class="px-4 py-3 text-center"><span class="px-2 py-1 bg-amber-100 text-amber-700 rounded text-xs">In Progress</span></td>
+                            </tr>
+                            <tr class="hover:bg-slate-50">
+                                <td class="px-4 py-3 font-medium">Assign data owner</td>
+                                <td class="px-4 py-3">Legacy_Sales_2022</td>
+                                <td class="px-4 py-3 text-center">Unassigned</td>
+                                <td class="px-4 py-3 text-center"><span class="px-2 py-1 bg-amber-100 text-amber-700 rounded text-xs">Medium</span></td>
+                                <td class="px-4 py-3 text-center">2024-07-15</td>
+                                <td class="px-4 py-3 text-center"><span class="px-2 py-1 bg-rose-100 text-rose-700 rounded text-xs">Open</span></td>
+                            </tr>
+                            <tr class="hover:bg-slate-50">
+                                <td class="px-4 py-3 font-medium">Update retention policy</td>
+                                <td class="px-4 py-3">Marketing_Logs</td>
+                                <td class="px-4 py-3 text-center">A. Davis</td>
+                                <td class="px-4 py-3 text-center"><span class="px-2 py-1 bg-emerald-100 text-emerald-700 rounded text-xs">Low</span></td>
+                                <td class="px-4 py-3 text-center">2024-07-30</td>
+                                <td class="px-4 py-3 text-center"><span class="px-2 py-1 bg-emerald-100 text-emerald-700 rounded text-xs">Completed</span></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // Navigation
+        function showPage(pageName) {
+            document.querySelectorAll('.page').forEach(page => page.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(nav => {
+                nav.classList.remove('active', 'text-white');
+                nav.classList.add('text-slate-400');
+            });
+            
+            document.getElementById('page-' + pageName).classList.add('active');
+            document.getElementById('nav-' + pageName).classList.add('active', 'text-white');
+            document.getElementById('nav-' + pageName).classList.remove('text-slate-400');
+            
+            const titles = {
+                'overview': 'Data Governance Overview',
+                'quality': 'Data Quality Monitor',
+                'rgpd': 'RGPD Compliance Center',
+                'lineage': 'Data Lineage & Catalog',
+                'stewardship': 'Data Stewardship'
+            };
+            document.getElementById('page-title').textContent = titles[pageName];
+            
+            if (pageName === 'overview') initOverviewCharts();
+            if (pageName === 'quality') initQualityCharts();
+            if (pageName === 'rgpd') initRgpdCharts();
+        }
+
+        let charts = {};
+
+        function initOverviewCharts() {
+            if (charts.domainQuality) return;
+            
+            const ctx = document.getElementById('domainQualityChart').getContext('2d');
+            charts.domainQuality = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['Sales', 'Finance', 'HR', 'Operations', 'Marketing'],
+                    datasets: [{
+                        label: 'Quality Score',
+                        data: [92, 88, 95, 84, 91],
+                        backgroundColor: ['#10b981', '#10b981', '#10b981', '#f59e0b', '#10b981'],
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: { beginAtZero: true, max: 100 }
+                    }
+                }
+            });
+        }
+
+        function initQualityCharts() {
+            if (charts.qualityRules) return;
+            
+            const ctx = document.getElementById('qualityRulesChart').getContext('2d');
+            charts.qualityRules = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: ['Week 1', 'Week 2', 'Week 3', 'Week 4', 'Week 5', 'Week 6'],
+                    datasets: [{
+                        label: 'Pass Rate',
+                        data: [82, 84, 85, 87, 86, 87.3],
+                        borderColor: '#10b981',
+                        backgroundColor: 'rgba(16,185,129,0.1)',
+                        fill: true,
+                        tension: 0.4
+                    }, {
+                        label: 'Target',
+                        data: [90, 90, 90, 90, 90, 90],
+                        borderColor: '#3b82f6',
+                        borderDash: [5,5],
+                        fill: false
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false
+                }
+            });
+        }
+
+        function initRgpdCharts() {
+            if (charts.consent) return;
+            
+            const ctx = document.getElementById('consentChart').getContext('2d');
+            charts.consent = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Valid Consent', 'Expiring Soon', 'Expired', 'No Consent'],
+                    datasets: [{
+                        data: [241, 45, 8, 6],
+                        backgroundColor: ['#10b981', '#f59e0b', '#ef4444', '#94a3b8'],
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '70%'
+                }
+            });
+        }
+    </script>
+</body>
+</html>
